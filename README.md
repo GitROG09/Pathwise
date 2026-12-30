@@ -42,6 +42,69 @@ Open http://127.0.0.1:8000. Restart the server after changing `.env`. Without a 
 
 The server is designed for a local hackathon demo, not public deployment: it has no password recovery, email verification, login rate limiting, or production hosting controls. Do not expose it publicly without adding those protections, HTTPS, and an appropriate privacy policy. Google Fonts and LinkedIn job searches require an internet connection.
 
+
+## Architecture and implementation
+
+Pathwise uses a small browser frontend and a FastAPI service. The browser
+renders the roadmap and workspace features; the backend owns account
+authentication, profile persistence, validation, and requests to Gemini.
+
+| Layer | Implementation | Responsibility |
+|---|---|---|
+| Browser UI | `index.html`, `styles.css`, `script.js` | Dashboard, roadmap, skill analysis, job-search links, interview prep, resume tools and browser-side draft state |
+| API and application | `server.py` | FastAPI routes, request validation, account/session handling, Gemini requests and static asset serving |
+| Domain validation | Pydantic models in `server.py` | Skill graph constraints, prerequisite validation and four-week schedule validation |
+| Persistence | SQLite in `pathwise.sqlite3` | Account records, password hashes, profile JSON and hashed session tokens |
+| AI integration | Gemini Generate Content API via `httpx` | Optional custom-role detection, roadmap generation, interview feedback and resume feedback |
+| Tests | `tests/test_server.py` | API, account/session, provider-response, roadmap validation and static-asset checks |
+
+### Roadmap validation
+
+Built-in role pathways are defined in the frontend. Generated role pathways
+and four-week plans are validated on the server with Pydantic before they are
+returned or saved. Skill names must be unique, prerequisites must refer to
+listed skills, and dependency graphs must be acyclic. A generated four-week
+plan must schedule every pathway skill exactly once and cannot place a
+prerequisite after a dependent skill. These checks validate structure, not
+whether the recommended skills or learning sequence are educationally correct.
+
+The skill-match percentage is a count of self-reported skills that match the
+selected pathway. It is not a proficiency score, competency assessment, or
+prediction of employability. Prerequisite readiness is derived from the
+configured graph and the learner's own marked skills.
+
+### Account and data handling
+
+Passwords are stored as Werkzeug password hashes. Session tokens are generated
+randomly; only their SHA-256 hashes are stored in SQLite. The browser receives
+an HttpOnly, SameSite=Strict cookie with a seven-day lifetime. The database is
+local to the server installation and is not a hosted account service. Deleting
+the database removes the local accounts and their saved profiles.
+
+AI requests are made from the backend, so the Gemini key is not placed in
+frontend code. The user must explicitly confirm before sending a career goal,
+roadmap context, interview answer or resume text to Gemini. The resume and
+interview drafts are held in browser-tab memory and are not persisted by the
+application; profile information and generated roadmaps are saved in SQLite.
+Review the content before sending it to an external provider.
+
+### Scope and limitations
+
+- Built-in pathways and job titles are curated examples, not live labour-market
+  data. Job-board links open external searches; Pathwise does not retrieve
+  vacancies or verify employer requirements.
+- AI-generated pathways, coaching and feedback can be inaccurate. Schema and
+  dependency validation catch malformed structures, not factual or pedagogical
+  errors.
+- Resume keyword checks detect text mentions only. They do not verify skills,
+  parse a PDF, assess layout, measure ATS compatibility or predict hiring.
+- Interview and resume local checklists are reflection aids, not validated
+  assessments.
+- The local SQLite setup has no password recovery, email verification, login
+  rate limiting or production deployment controls. It is not ready for
+  untrusted public deployment without additional security and operational work.
+
+
 ## Tests
 
 ```powershell
