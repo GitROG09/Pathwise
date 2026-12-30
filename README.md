@@ -26,6 +26,8 @@ Save the file, then start the server:
 
 Open http://127.0.0.1:8000. Restart the server after changing `.env`. Without a key, the roadmap and local tools still work; AI buttons report that Gemini is not configured. The default model is `gemini-3.1-flash-lite`; optionally set `GEMINI_MODEL` in `.env` to a Gemini Generate Content model available to your account. Environment variables already set in the terminal take precedence over `.env`.
 
+Gemini requests allow up to 120 seconds of inactivity while waiting for a response, with a 10-second connection timeout. If a request times out, try again; a retry may use additional API quota. The app does not automatically retry or send your text again.
+
 `.env` is ignored by Git and must never be committed or shared; `.env.example` contains no secret and is safe to commit. Everyone who clones the repository needs their own `.env` and API key. Never put a key in frontend code.
 
 ## How it works

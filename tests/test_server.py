@@ -30,9 +30,10 @@ def sample_plan():
 class FakeGeminiClient:
     response_data = {"candidates": [{"content": {"parts": [{"text": "A useful plan."}]}}]}
     last_request = None
+    last_timeout = None
 
     def __init__(self, **kwargs):
-        pass
+        type(self).last_timeout = kwargs.get("timeout")
 
     async def __aenter__(self):
         return self
@@ -73,6 +74,22 @@ class CoachTests(unittest.TestCase):
         self.assertEqual(request["headers"]["x-goog-api-key"], "test-key")
         self.assertIn("CSS requires HTML", request["json"]["contents"][0]["parts"][0]["text"])
         self.assertNotIn("test-key", response.text)
+
+    def test_slow_gemini_requests_have_more_time_without_automatic_retry(self):
+        class TimeoutGeminiClient(FakeGeminiClient):
+            calls = 0
+
+            async def post(self, url, **kwargs):
+                type(self).calls += 1
+                raise httpx.ReadTimeout("Timed out")
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}), patch("server.httpx.AsyncClient", TimeoutGeminiClient):
+            response = self.client.post("/api/coach", json={**self.payload, "task": "resume", "content": "Example resume"})
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(TimeoutGeminiClient.calls, 1)
+        self.assertEqual(TimeoutGeminiClient.last_timeout.read, 120.0)
+        self.assertEqual(TimeoutGeminiClient.last_timeout.connect, 10.0)
+        self.assertIn("try again", response.json()["detail"].lower())
 
     def test_roadmap_returns_four_validated_weeks(self):
         plan = sample_plan()

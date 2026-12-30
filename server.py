@@ -340,7 +340,7 @@ async def generate_gemini(payload: dict):
         raise HTTPException(status_code=503, detail="The server's Gemini model configuration is invalid.")
 
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
             response = await client.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 headers={"x-goog-api-key": key},
@@ -349,7 +349,8 @@ async def generate_gemini(payload: dict):
             response.raise_for_status()
             result = response.json()
     except httpx.TimeoutException:
-        raise HTTPException(status_code=504, detail="Gemini took too long to respond. Please try again.")
+        logger.warning("Gemini request timed out")
+        raise HTTPException(status_code=504, detail="Gemini took too long to respond. Please try again; a retry may use additional API quota.")
     except (httpx.HTTPError, ValueError):
         logger.warning("Gemini request failed")
         raise HTTPException(status_code=502, detail="Gemini could not complete the request. Check the server configuration and try again.")
